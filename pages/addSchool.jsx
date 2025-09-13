@@ -1,113 +1,141 @@
-'use client';
-import { useForm } from 'react-hook-form';
 import { useEffect, useState } from 'react';
-import Navbar from '@/components/Navbar';
-import Toast from '@/components/Toast';
+import { useRouter } from 'next/router';
+import { useForm } from 'react-hook-form';
 
 export default function AddSchool() {
-  const { register, handleSubmit, formState: { errors }, reset, watch } = useForm();
-  const [toast, setToast] = useState({ open: false, type: 'success', title: '', message: '' });
-  const [preview, setPreview] = useState(null);
-
-  const imageFile = watch('image');
+  const router = useRouter();
+  const { register, handleSubmit, formState: { errors } } = useForm();
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (imageFile && imageFile.length > 0) {
-      const url = URL.createObjectURL(imageFile[0]);
-      setPreview(url);
-      return () => URL.revokeObjectURL(url);
+    async function checkAuth() {
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        if (res.ok && data.user) {
+          setUser(data.user);
+        } else {
+          router.push('/login'); // Redirect to login if not authenticated
+        }
+      } catch (err) {
+        console.error('Auth check error:', err);
+        router.push('/login');
+      } finally {
+        setLoading(false);
+      }
     }
-    setPreview(null);
-  }, [imageFile]);
+    checkAuth();
+  }, [router]);
 
   const onSubmit = async (data) => {
-    const formData = new FormData();
-    formData.append('name', data.name);
-    formData.append('address', data.address);
-    formData.append('city', data.city);
-    formData.append('state', data.state);
-    formData.append('contact', data.contact);
-    formData.append('email_id', data.email_id);
-    formData.append('image', data.image[0]);
+    try {
+      const formData = new FormData();
+      Object.entries(data).forEach(([key, value]) => {
+        if (key === 'image') {
+          formData.append(key, value[0]); // File input
+        } else {
+          formData.append(key, value);
+        }
+      });
 
-    const res = await fetch('/api/schools', { method: 'POST', body: formData });
-    if (res.ok) {
-      setToast({ open: true, type: 'success', title: 'School added', message: 'Your record was saved.' });
-      reset();
-      setPreview(null);
-    } else {
-      const err = await res.json().catch(() => ({}));
-      setToast({ open: true, type: 'error', title: 'Failed', message: err.error || 'Please try again.' });
+      const res = await fetch('/api/schools', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const result = await res.json();
+      if (res.ok) {
+        alert('School added successfully!');
+        router.push('/showSchools');
+      } else {
+        setError(result.error || 'Failed to add school');
+      }
+    } catch (err) {
+      console.error('Submit error:', err);
+      setError('Failed to add school');
     }
   };
 
+  if (loading) return <p>Checking authentication...</p>;
+  if (!user) return null; // Redirecting to login
+
   return (
-    <>
-      <Navbar />
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <div className="card p-6">
-          <h1 className="text-2xl font-bold text-slate-900">Add School</h1>
-          <p className="mt-1 text-sm text-slate-600">Fill the details and upload a school image.</p>
-
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">School Name</label>
-              <input className="input" placeholder="e.g., Sunrise Public School" {...register('name', { required: true })}/>
-              {errors.name && <p className="mt-1 text-xs text-red-600">Name is required</p>}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Address</label>
-              <input className="input" placeholder="123, MG Road" {...register('address', { required: true })}/>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">City</label>
-              <input className="input" placeholder="Pune" {...register('city', { required: true })}/>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">State</label>
-              <input className="input" placeholder="Maharashtra" {...register('state', { required: true })}/>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Contact</label>
-              <input className="input" type="number" placeholder="10-digit number"
-                     {...register('contact', { required: true, minLength: 10, maxLength: 10 })}/>
-              {errors.contact && <p className="mt-1 text-xs text-red-600">Enter a valid 10-digit number</p>}
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
-              <input className="input" type="email" placeholder="school@email.com"
-                     {...register('email_id', { required: true, pattern: /^\S+@\S+$/i })}/>
-              {errors.email_id && <p className="mt-1 text-xs text-red-600">Enter a valid email</p>}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Image</label>
-              <input className="input file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white
-                                hover:file:bg-blue-700"
-                     type="file" accept="image/*" {...register('image', { required: true })}/>
-              {errors.image && <p className="mt-1 text-xs text-red-600">Image is required</p>}
-              {preview && <img src={preview} alt="Preview" className="mt-3 h-48 w-full rounded-lg object-cover border" />}
-            </div>
-
-            <div className="sm:col-span-2 flex justify-end">
-              <button type="submit" className="btn btn-primary">Save</button>
-            </div>
-          </form>
+    <div className="container mx-auto p-4">
+      <h1 className="text-2xl font-bold mb-4">Add a School</h1>
+      {error && <p className="text-red-500 mb-4">{error}</p>}
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div>
+          <label className="block">School Name</label>
+          <input
+            type="text"
+            {...register('name', { required: 'School name is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.name && <p className="text-red-500">{errors.name.message}</p>}
         </div>
-      </main>
-
-      <Toast
-        open={toast.open}
-        type={toast.type}
-        title={toast.title}
-        message={toast.message}
-        onClose={() => setToast(t => ({ ...t, open: false }))}
-      />
-    </>
+        <div>
+          <label className="block">Address</label>
+          <input
+            type="text"
+            {...register('address', { required: 'Address is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.address && <p className="text-red-500">{errors.address.message}</p>}
+        </div>
+        <div>
+          <label className="block">City</label>
+          <input
+            type="text"
+            {...register('city', { required: 'City is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.city && <p className="text-red-500">{errors.city.message}</p>}
+        </div>
+        <div>
+          <label className="block">State</label>
+          <input
+            type="text"
+            {...register('state', { required: 'State is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.state && <p className="text-red-500">{errors.state.message}</p>}
+        </div>
+        <div>
+          <label className="block">Contact Number</label>
+          <input
+            type="text"
+            {...register('contact', {
+              required: 'Contact number is required',
+              pattern: { value: /^\d{10}$/, message: 'Must be a 10-digit number' },
+            })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.contact && <p className="text-red-500">{errors.contact.message}</p>}
+        </div>
+        <div>
+          <label className="block">Email</label>
+          <input
+            type="email"
+            {...register('email', { required: 'Email is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.email && <p className="text-red-500">{errors.email.message}</p>}
+        </div>
+        <div>
+          <label className="block">Image</label>
+          <input
+            type="file"
+            {...register('image', { required: 'Image is required' })}
+            className="w-full border p-2 rounded"
+          />
+          {errors.image && <p className="text-red-500">{errors.image.message}</p>}
+        </div>
+        <button type="submit" className="bg-blue-500 text-white p-2 rounded">
+          Add School
+        </button>
+      </form>
+    </div>
   );
 }
